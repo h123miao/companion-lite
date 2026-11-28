@@ -3,9 +3,15 @@
 启动命令：uvicorn app.main:app --reload
 """
 
+import sys
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
+
+from app.config import ALGORITHM_PATH
+
+# 让成员 D 的算法包（仓库根 algorithm/companion_algo）可被导入
+sys.path.insert(0, str(ALGORITHM_PATH))
 
 from app.api.v1.router import api_router
 from app.database import Base, engine

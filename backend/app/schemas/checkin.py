@@ -4,7 +4,7 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
-MOOD_VALUES = {"good", "normal", "uncomfortable", "need_help"}
+MOOD_VALUES = {"happy", "calm", "tired", "low"}
 STATUS_VALUES = {"normal", "good", "uncomfortable", "need_help"}
 DATA_SOURCES = {"manual", "device"}
 SYNC_STATUSES = {"synced", "pending", "failed"}
@@ -14,7 +14,7 @@ class CheckinCreate(BaseModel):
     """提交签到请求。check_in_at 由客户端提供，必须是 UTC 时间（带 Z 后缀或 +00:00）。"""
 
     check_in_at: datetime
-    mood: str | None = Field(default=None, description="good/normal/uncomfortable/need_help")
+    mood: str | None = Field(default=None, description="happy/calm/tired/low")
     status: str = Field(default="normal", description="normal/good/uncomfortable/need_help")
     note: str | None = Field(default=None, max_length=500)
     data_source: str = Field(default="manual", description="manual/device")
@@ -35,4 +35,5 @@ class CheckinOut(BaseModel):
     data_source: str
     sync_status: str
     is_confirmed: bool
+    trust_state: str
     created_at: datetime

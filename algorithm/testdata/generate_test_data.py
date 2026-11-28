@@ -39,7 +39,7 @@ def make_checkin(day, hour, minute, rng, *, sync="synced"):
 
 def make_activities(day, rng, count=3):
     slots = [(7, 10), (12, 20), (18, 30), (21, 0)]
-    types = ["起床", "用餐", "外出", "运动", "回家", "休息"]
+    types = ["wake_up", "meal", "go_out", "exercise", "go_home", "rest"]
     return [
         {
             "activity_type": types[i % len(types)],

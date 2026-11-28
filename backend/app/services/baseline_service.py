@@ -35,13 +35,25 @@ def recalculate_baseline(db: Session, user_id: int, window_days: int = 14) -> Ba
     user = db.query(User).filter(User.id == user_id).first()
     timezone_name = user.timezone if user else "UTC"
 
+    # 组装成 D 算法 analyze() 的输入契约，字段用全队统一命名。
     checkin_dicts = [
-        {"check_in_at": c.check_in_at, "sync_status": c.sync_status} for c in checkins
+        {
+            "check_in_at": c.check_in_at,
+            "mood": c.mood,
+            "status": c.status,
+            "note": c.note,
+            "data_source": c.data_source,
+            "sync_status": c.sync_status,
+            "is_confirmed": c.is_confirmed,
+        }
+        for c in checkins
     ]
     activity_dicts = [
         {
-            "activity_type": a.activity_type,
+            "activity_type": a.activity_type,  # 库中即英文 8 值，直接传
             "recorded_at": a.recorded_at,
+            "note": a.note,
+            "data_source": a.data_source,
             "sync_status": a.sync_status,
         }
         for a in activities
@@ -54,6 +66,8 @@ def recalculate_baseline(db: Session, user_id: int, window_days: int = 14) -> Ba
             "data_type": h.data_type,
             "value": float(h.value),
             "collected_at": h.collected_at,
+            "uploaded_at": h.uploaded_at,
+            "data_source": h.data_source,
             "sync_status": h.sync_status,
             "is_valid": h.is_valid,
         }
@@ -106,11 +120,21 @@ def run_change_detection(db: Session, user_id: int) -> list[CareEvent]:
 
     baseline_dict = {
         "data_sufficient": profile.data_sufficient,
-        "checkin_iqr_max": profile.checkin_iqr_max,
+        "window_days": profile.window_days,
     }
     changes = detect_changes(
         baseline_dict,
-        [{"check_in_at": c.check_in_at} for c in checkins],
+        [
+            {
+                "check_in_at": c.check_in_at,
+                "mood": c.mood,
+                "status": c.status,
+                "data_source": c.data_source,
+                "sync_status": c.sync_status,
+                "is_confirmed": c.is_confirmed,
+            }
+            for c in checkins
+        ],
         [{"feedback_type": f.feedback_type, "created_at": f.created_at} for f in feedbacks],
         timezone_name,
     )

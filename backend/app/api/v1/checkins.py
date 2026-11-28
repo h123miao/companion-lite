@@ -14,6 +14,7 @@ from app.core.time_utils import parse_aware, utcnow
 from app.database import get_db
 from app.models.checkin import DailyCheckin
 from app.models.user import User
+from app.services.credibility_service import checkin_out
 from app.schemas.checkin import (
     DATA_SOURCES,
     MOOD_VALUES,
@@ -54,7 +55,7 @@ def create_checkin(
     db.add(checkin)
     db.commit()
     db.refresh(checkin)
-    return checkin
+    return checkin_out(checkin)
 
 
 @router.get("/me/today", response_model=list[CheckinOut])
@@ -64,12 +65,13 @@ def read_today_checkins(
 ):
     """获取本人最近 24 小时的签到记录。"""
     since = utcnow() - timedelta(hours=24)
-    return (
+    records = (
         db.query(DailyCheckin)
         .filter(DailyCheckin.user_id == current_user.id, DailyCheckin.check_in_at >= since)
         .order_by(DailyCheckin.check_in_at.desc())
         .all()
     )
+    return [checkin_out(r) for r in records]
 
 
 @router.get("/me", response_model=list[CheckinOut])
@@ -79,10 +81,11 @@ def read_my_checkins(
     current_user: User = Depends(get_current_user),
 ):
     """获取本人签到历史，按时间倒序，最多 limit 条。"""
-    return (
+    records = (
         db.query(DailyCheckin)
         .filter(DailyCheckin.user_id == current_user.id)
         .order_by(DailyCheckin.check_in_at.desc())
         .limit(limit)
         .all()
     )
+    return [checkin_out(r) for r in records]

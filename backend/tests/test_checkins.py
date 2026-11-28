@@ -7,7 +7,7 @@ def test_create_and_read_checkin(client, registered_user):
     """提交签到后能通过历史接口查到，且字段统一。"""
     payload = {
         "check_in_at": "2026-11-26T08:30:00Z",
-        "mood": "good",
+        "mood": "calm",
         "status": "normal",
         "note": "今天状态不错",
         "data_source": "manual",
@@ -17,7 +17,7 @@ def test_create_and_read_checkin(client, registered_user):
     data = create.json()
     assert data["user_id"] == registered_user["user"]["id"]
     assert data["check_in_at"] == "2026-11-26T08:30:00"
-    assert data["mood"] == "good"
+    assert data["mood"] == "calm"
     assert data["is_confirmed"] is True
 
     history = client.get("/api/v1/checkins/me", headers=registered_user["headers"])
@@ -48,7 +48,7 @@ def test_checkin_invalid_mood(client, registered_user):
     """非法 mood 返回 400。"""
     response = client.post(
         "/api/v1/checkins",
-        json={"check_in_at": "2026-11-26T08:30:00Z", "mood": "happy"},
+        json={"check_in_at": "2026-11-26T08:30:00Z", "mood": "angry"},
         headers=registered_user["headers"],
     )
     assert response.status_code == 400

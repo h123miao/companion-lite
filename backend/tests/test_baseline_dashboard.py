@@ -92,7 +92,7 @@ def test_self_dashboard(client, owner_family):
     h = owner_family
     client.post(
         "/api/v1/checkins",
-        json={"check_in_at": utcnow().isoformat(), "status": "normal", "mood": "good"},
+        json={"check_in_at": utcnow().isoformat(), "status": "normal", "mood": "calm"},
         headers=h["owner"],
     )
     dashboard = client.get("/api/v1/dashboard/self", headers=h["owner"])

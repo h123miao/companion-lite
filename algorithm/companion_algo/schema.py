@@ -5,12 +5,38 @@
     data_source, sync_status, feedback_type, event_status
 
 后端只需把这些表的数据整理成一个 dict 传进来；算法不直接访问数据库。
+
+活动类型采用全队统一英文枚举（8 值），中文输入自动映射为英文：
+    wake_up, go_out, go_home, meal, exercise, rest, medication, other
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Any
+
+# 全队唯一事实来源：中文活动名 -> 英文枚举。禁止自创第五种写法。
+ACTIVITY_TYPE_MAP: dict[str, str] = {
+    "起床": "wake_up",
+    "外出": "go_out",
+    "回家": "go_home",
+    "用餐": "meal",
+    "运动": "exercise",
+    "休息": "rest",
+    "服药": "medication",
+    "其他": "other",
+}
+
+# 合法英文枚举（8 值），输入已是英文时原样保留。
+ACTIVITY_TYPES: frozenset[str] = frozenset(ACTIVITY_TYPE_MAP.values())
+
+
+def normalize_activity_type(value: Any) -> str:
+    """把活动类型统一成英文枚举：中文自动映射，英文原样保留，未知值归为 other。"""
+    text = str(value).strip() if value is not None else ""
+    if text in ACTIVITY_TYPES:
+        return text
+    return ACTIVITY_TYPE_MAP.get(text, "other")
 
 
 @dataclass
@@ -38,7 +64,7 @@ class CheckIn:
 
 @dataclass
 class Activity:
-    activity_type: str               # 起床 / 外出 / 回家 / 用餐 / 运动 / 休息 / 服药 / 其他
+    activity_type: str               # 全队英文 8 值：wake_up/go_out/go_home/meal/exercise/rest/medication/other
     recorded_at: str
     note: str = ""
     data_source: str = "manual"
@@ -47,7 +73,7 @@ class Activity:
     @classmethod
     def from_dict(cls, d: dict) -> "Activity":
         return cls(
-            activity_type=d.get("activity_type", "其他"),
+            activity_type=normalize_activity_type(d.get("activity_type", "other")),
             recorded_at=d.get("recorded_at") or d.get("created_at") or "",
             note=d.get("note", ""),
             data_source=d.get("data_source", "manual"),

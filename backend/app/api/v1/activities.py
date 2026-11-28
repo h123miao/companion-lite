@@ -8,6 +8,7 @@ from app.core.time_utils import parse_aware
 from app.database import get_db
 from app.models.activity import ActivityRecord
 from app.models.user import User
+from app.services.credibility_service import activity_out
 from app.schemas.activity import (
     ACTIVITY_TYPES,
     DATA_SOURCES,
@@ -44,7 +45,7 @@ def create_activity(
     db.add(activity)
     db.commit()
     db.refresh(activity)
-    return activity
+    return activity_out(activity)
 
 
 @router.get("/me", response_model=list[ActivityOut])
@@ -57,7 +58,8 @@ def list_my_activities(
     query = db.query(ActivityRecord).filter(ActivityRecord.user_id == current_user.id)
     if activity_type:
         query = query.filter(ActivityRecord.activity_type == activity_type)
-    return query.order_by(ActivityRecord.recorded_at.desc()).limit(limit).all()
+    records = query.order_by(ActivityRecord.recorded_at.desc()).limit(limit).all()
+    return [activity_out(r) for r in records]
 
 
 @router.put("/{activity_id}", response_model=ActivityOut)
@@ -84,7 +86,7 @@ def update_activity(
 
     db.commit()
     db.refresh(activity)
-    return activity
+    return activity_out(activity)
 
 
 @router.delete("/{activity_id}", status_code=status.HTTP_204_NO_CONTENT)

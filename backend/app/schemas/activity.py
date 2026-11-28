@@ -38,4 +38,5 @@ class ActivityOut(BaseModel):
     data_source: str
     sync_status: str
     is_confirmed: bool
+    trust_state: str
     created_at: datetime
