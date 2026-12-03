@@ -6,6 +6,7 @@
 
 from .care_trigger import apply_feedback, complete_event
 from .engine import analyze
+from .trust import record_trust_state
 
-__all__ = ["analyze", "apply_feedback", "complete_event"]
+__all__ = ["analyze", "apply_feedback", "complete_event", "record_trust_state"]
 __version__ = "1.0.0"

@@ -13,8 +13,9 @@
 ```
 algorithm/
 ├── companion_algo/            # 算法包（提交到 feature/algorithm 分支）
-│   ├── __init__.py            # 对外只暴露 analyze / apply_feedback / complete_event
-│   ├── schema.py              # 输入数据结构，字段名与团队约定一致
+│   ├── __init__.py            # 对外暴露 analyze / apply_feedback / complete_event / record_trust_state
+│   ├── schema.py              # 输入数据结构；ACTIVITY_TYPE_MAP 中文→英文映射
+│   ├── trust.py               # 逐条可信度判定（全队唯一实现）
 │   ├── rules.py               # 所有规则阈值集中管理，方便答辩解释和调参
 │   ├── utils.py               # ISO 时间解析、UTC+8 换算、分位数
 │   ├── baseline.py            # 核心算法一：个人生活基线
@@ -25,7 +26,7 @@ algorithm/
 ├── testdata/
 │   ├── generate_test_data.py  # 生成 10 用户 × 30 天模拟数据
 │   └── simulated_profiles.json
-├── tests/                     # 24 项 pytest 测试
+├── tests/                     # 36 项 pytest 测试（含 12 项接口对齐专项）
 ├── report/test_report.md      # 实际运行生成的测试报告
 ├── evaluate.py                # 场景评估 + 生成报告
 └── requirements.txt
@@ -41,7 +42,7 @@ python -m pytest tests -q                      # 运行单元测试
 python evaluate.py                             # 生成 report/test_report.md
 ```
 
-预期输出：`24 passed`，评估报告 `TP=6 FP=0 FN=0 Precision=100.00% Recall=100.00%`。
+预期输出：`36 passed`，评估报告 `TP=6 FP=0 FN=0 Precision=100.00% Recall=100.00%`。
 
 ## 三、给成员 C：输入契约
 
@@ -60,7 +61,7 @@ result = analyze({
         "data_source": "manual", "sync_status": "synced", "confirmed": True
     }],
     "activities": [{
-        "activity_type": "外出", "recorded_at": "2026-11-26T02:00:00Z",
+        "activity_type": "go_out", "recorded_at": "2026-11-26T02:00:00Z",
         "note": "", "data_source": "manual", "sync_status": "synced"
     }],
     "health_records": [{
@@ -92,7 +93,7 @@ result = analyze({
 | --- | --- | --- |
 | 用户编号 | `user_id` | int |
 | 签到时间 | `check_in_at` | ISO 8601 UTC，Z 结尾 |
-| 活动类型 | `activity_type` | 起床/外出/回家/用餐/运动/休息/服药/其他 |
+| 活动类型 | `activity_type` | 英文 8 值：`wake_up` / `go_out` / `go_home` / `meal` / `exercise` / `rest` / `medication` / `other`；传中文会自动映射成英文，输出一律英文 |
 | 活动时间 | `recorded_at` | ISO 8601 UTC |
 | 数据来源 | `data_source` | `manual` / `watch` / `simulated_watch` |
 | 同步状态 | `sync_status` | `synced` / `pending` / `failed` |
@@ -129,7 +130,45 @@ done = complete_event(updated)   # 家属完成联系后
 
 后端必须二次校验授权：算法给出的 `authorized_family_ids` 只是建议，**最终权限判断在后端做**。
 
-## 五、五条规则（答辩可直接照着讲）
+## 五、对外契约（全队统一枚举）
+
+> **本模块是全队可信度判定的唯一实现。后端不得自行判定 trust_state，必须调用
+> `companion_algo.record_trust_state()` 并对齐算法输出，避免三边枚举再次分叉。**
+
+全队唯一事实来源，禁止自创第五种写法：
+
+| 枚举 | 合法值（全队标准） | 本模块状态 |
+| --- | --- | --- |
+| `activity_type` | `wake_up`, `go_out`, `go_home`, `meal`, `exercise`, `rest`, `medication`, `other` | 已对齐：内部英文 8 值；中文输入自动映射；输出一律英文（映射表见 `schema.py` 的 `ACTIVITY_TYPE_MAP`） |
+| `trust_state` | `normal`, `missing_unknown`, `device_offline`, `sync_delay`, `user_feedback`, `insufficient` | 已对齐：6 个字符串保持不变；逐条判定由 `record_trust_state()` 提供 |
+| `event_status` | `pending`, `asking`, `answered`, `family_pending`, `closed` | **尚未对齐**：当前 `care_event_status` 仍输出 `pending_self_confirmation` / `pending_family_action` 等旧值，本次按"只做两件事、不顺便重构"的要求未改动，留待下一次对齐专项 |
+| `user_response` | `fine`, `busy`, `unwell`, `want_family_contact`, `no_answer` | **尚未对齐**：当前 `options` 仍输出 `feeling_good` / `busy_today` 等旧值，本次未改动，留待下一次对齐专项 |
+
+### 逐条可信度判定（trust 规则，优先级从高到低）
+
+调用方式：
+
+```python
+from companion_algo import record_trust_state
+
+trust = record_trust_state(
+    {"data_source": "manual", "sync_status": "synced", "is_confirmed": True},
+    {"device_online": True},
+)   # -> "user_feedback"
+```
+
+| 优先级 | 条件 | 返回 `trust_state` | 为什么这样判 |
+| --- | --- | --- | --- |
+| 1 | `data_source == "manual"` | `user_feedback` | 本人明确填写，最可信；即使同步 pending 也以本人表述为准 |
+| 2 | `context.device_online == False` | `device_offline` | 设备已离线，缺数据不能解释成"用户没活动" |
+| 3 | `sync_status == "pending"` | `sync_delay` | 尚未上传，属于同步延迟，不是缺失、更不是危险 |
+| 4 | `sync_status == "failed"` | `missing_unknown` | 上传失败、原因未知，不做进一步推断 |
+| 5 | `device` + `synced` + `is_confirmed` | `normal` | 设备数据已同步且本人确认，视为正常记录 |
+| 6 | 其余 | `missing_unknown` | 兜底保守处理，禁止把未知判成危险 |
+
+该函数只判断"数据可不可信"，不判断用户健康或危险，符合项目安全边界。
+
+## 六、五条规则（答辩可直接照着讲）
 
 | 规则 | 触发条件 | 阈值位置 |
 | --- | --- | --- |
@@ -145,7 +184,7 @@ done = complete_event(updated)   # 家属完成联系后
 - R1—R3 只生成本人询问，`notify_family=false`。
 - 只有本人明确反馈 + 有效授权，才允许 `notify_family=true`。
 
-## 六、常见问题
+## 七、常见问题
 
 1. **`ModuleNotFoundError: companion_algo`**：先 `cd algorithm` 再运行，或设置 `PYTHONPATH=algorithm`。
 2. **想改阈值**：只改 `companion_algo/rules.py` 的 `DEFAULT_CONFIG`，然后重新运行 `evaluate.py` 更新报告。
